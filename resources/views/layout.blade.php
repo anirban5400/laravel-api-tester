@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>API Tester</title>
     @livewireStyles
+    @include('api-tester::styles')
     <style>
         * { box-sizing: border-box; }
         body { margin: 0; background: #f3f6fa; color: #14263d; font: 16px/1.5 system-ui, sans-serif; }

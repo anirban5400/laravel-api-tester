@@ -25,6 +25,8 @@ final class ApiTesterTest extends TestCase
 
         config(['session.driver' => 'array', 'cache.default' => 'array', 'api-tester.base_url' => 'http://api.example.test']);
         Route::get('/api/items/{item}', [ApiTesterFixtureController::class, 'show'])->name('fixture.items');
+        Route::get('/api/items-locked', [ApiTesterFixtureController::class, 'locked']);
+        Route::get('/api/items-hidden', [ApiTesterFixtureController::class, 'hidden']);
         $this->artisan('api-tester:generate')->assertSuccessful();
     }
 
@@ -56,18 +58,28 @@ final class ApiTesterTest extends TestCase
         Http::fake(['http://api.example.test/api/items/*' => Http::response(['result' => 'ready'])]);
 
         $collection = json_decode(file_get_contents(storage_path(GenerateCollections::FILE)), true);
-        $this->assertSame(['limit' => 3], json_decode($collection['GET /api/items/{item}']['example'], true));
+        $fixture = $collection['GET /api/items/{item}'];
+        $this->assertSame(['limit' => 3], json_decode($fixture['example'], true));
+        $this->assertSame('Company lookup', $fixture['examples'][1]['label']);
+        $this->assertSame(
+            ['company_id' => '{{company_id}}', 'url' => 'https://example.test'],
+            json_decode($fixture['examples'][1]['payload'], true)
+        );
         $this->assertFileDoesNotExist(public_path('api-tester/endpoints.json'));
 
         $snapshot = $this->selectFixtureEndpoint($this->unlockAndReadSnapshot());
         $this->update($snapshot, [
             'parameters' => ['item' => 'a+b'],
-            'payload' => '{"limit":3}',
+            'payload' => '{"limit":3,"company_id":"{{company_id}}"}',
+            'companyId' => '123',
+            'userId' => '456',
+            'headers' => '{"X-User-Id":"{{user_id}}"}',
             'token' => 'example-token',
         ])->assertOk()->assertSee('ready');
 
-        Http::assertSent(fn (Request $request): bool => $request->url() === 'http://api.example.test/api/items/a%2Bb?limit=3'
-            && $request->hasHeader('Authorization', 'Bearer example-token'));
+        Http::assertSent(fn (Request $request): bool => $request->url() === 'http://api.example.test/api/items/a%2Bb?limit=3&company_id=123'
+            && $request->hasHeader('Authorization', 'Bearer example-token')
+            && $request->hasHeader('X-User-Id', '456'));
     }
 
     public function test_livewire_update_denies_stale_password_expired_and_locked_grants(): void
@@ -102,10 +114,36 @@ final class ApiTesterTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_search_and_endpoint_metadata_in_the_workbench(): void
+    {
+        Http::fake();
+        $collection = json_decode(file_get_contents(storage_path(GenerateCollections::FILE)), true);
+        $this->assertArrayNotHasKey('GET /api/items-hidden', $collection);
+        $this->assertTrue($collection['GET /api/items-locked']['disabled']);
+
+        $snapshot = $this->unlockAndReadSnapshot();
+        $this->update($snapshot, ['search' => 'nothing matches'], [])->assertOk()->assertSee('No matching endpoints.');
+
+        $this->update($snapshot, ['selected' => 'GET /api/items-locked'])->assertOk()
+            ->assertSee('This endpoint is locked in the tester.');
+        Http::assertNothingSent();
+    }
+
+    public function test_cannot_override_the_request_destination_with_headers(): void
+    {
+        Http::fake();
+        $snapshot = $this->selectFixtureEndpoint($this->unlockAndReadSnapshot());
+
+        $this->update($snapshot, ['parameters' => ['item' => '123'], 'headers' => '{"Host":"elsewhere.example"}'])
+            ->assertOk()->assertSee('One or more header names or values are unsupported.');
+
+        Http::assertNothingSent();
+    }
+
     private function unlockAndReadSnapshot(): string
     {
         $this->post(self::ENTRY.'/unlock', ['password' => self::PASSWORD])->assertRedirect(self::ENTRY.'/workbench');
-        $page = $this->get(self::ENTRY.'/workbench')->assertOk()->assertSee('Lock tester')->assertSee('livewire.js');
+        $page = $this->get(self::ENTRY.'/workbench')->assertOk()->assertSee('Lock tester')->assertSee('livewire.js')->assertSee('Search collections or endpoints');
         $this->assertSame(1, preg_match('/wire:snapshot="([^"]+)"/', $page->getContent(), $matches));
 
         return html_entity_decode($matches[1], ENT_QUOTES);
@@ -136,9 +174,31 @@ final class ApiTesterFixtureController
      * {
      *   "limit": 3
      * }
+     *
+     * Example 2: Company lookup:
+     * {
+     *   "company_id": {{company_id}}, // Required company
+     *   "url": "https://example.test"
+     * }
      */
     public function show(): array
     {
         return ['result' => 'ready'];
+    }
+
+    /**
+     * @api-tester-disabled
+     */
+    public function locked(): array
+    {
+        return [];
+    }
+
+    /**
+     * @api-tester-hide
+     */
+    public function hidden(): array
+    {
+        return [];
     }
 }

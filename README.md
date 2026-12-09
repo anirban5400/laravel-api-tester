@@ -2,13 +2,13 @@
 
 A standalone workbench for testing an application's registered API endpoints. Requires PHP 8.4+, Laravel 13, and Livewire 4. It uses the host application's session and cache drivers.
 
-## Install from a private repository
+## Install from GitHub
 
-After publishing a release tag to the private repository, grant Composer access to the repository in your development and deployment environments. In the consuming application, run:
+Run these commands in the consuming application:
 
 ```sh
-composer config repositories.api-tester vcs '<private-git-url>'
-composer require anirban5400/laravel-api-tester:^1.0.1
+composer config repositories.api-tester git https://github.com/anirban5400/laravel-api-tester.git
+composer require anirban5400/laravel-api-tester:^1.1
 ```
 
 Set a distinct password in the consuming application's environment:
@@ -27,9 +27,9 @@ Generate the collection and open `/tools/api-tester` on the consuming applicatio
 php artisan api-tester:generate
 ```
 
-The command replaces `storage/app/private/api-tester/endpoints.json` with the current collection. Regenerate it after changing API routes or request examples. It includes GET, POST, PUT, PATCH, and DELETE routes under `/api` without a domain constraint. Controller methods can provide an inline `Example: {"limit": 3}` or a JSON object on the following lines. Routes without an example start with an empty JSON object.
+The command replaces `storage/app/private/api-tester/endpoints.json` with the current collection. Regenerate it after changing API routes or request examples. It includes GET, POST, PUT, PATCH, and DELETE routes under `/api` without a domain constraint. Controller methods can provide an inline `Example: {"limit": 3}` or a JSON object on the following lines. Numbered examples are selectable in the request editor. Use @api-tester-hide to omit a controller endpoint from the collection or @api-tester-disabled to display it without allowing requests. Routes without an example start with an empty JSON object.
 
-Choose an endpoint, fill any path parameters, enter an API bearer token when required, and send the request. GET payloads become query parameters. Other supported methods send a JSON body. The workbench displays the HTTP status, selected response headers, and up to 64 KiB of response text. API authentication continues to be handled by the destination application.
+Search the endpoint sidebar, choose an endpoint, fill any path parameters, and enter an API bearer token when required. The request editor accepts a JSON payload and safe custom headers. Use {{company_id}} and {{user_id}} in payloads or headers with the corresponding environment fields. Bearer tokens are cleared after a send and the workbench uses no browser persistent storage. GET payloads become query parameters. Other supported methods send a JSON body. The workbench displays the HTTP status, selected response headers, and up to 64 KiB of response text. API authentication continues to be handled by the destination application.
 
 ## Develop and test
 

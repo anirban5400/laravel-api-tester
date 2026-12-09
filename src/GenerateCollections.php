@@ -32,7 +32,8 @@ final class GenerateCollections extends Command
             }
 
             $action = $route->getActionName();
-            $example = '{}';
+            $examples = [];
+            $disabled = false;
 
             if (str_contains($action, '@')) {
                 [$controller, $method] = explode('@', $action, 2);
@@ -41,9 +42,28 @@ final class GenerateCollections extends Command
                     $doc = (new ReflectionMethod($controller, $method))->getDocComment() ?: '';
                     $doc = preg_replace('/^\h*\*\h?/m', '', $doc);
 
-                    if (preg_match('/^Example[^\n]*:\s*(\{.*?^\}|\{[^\n]*\})/ms', $doc, $matches)
-                        && json_decode($matches[1]) instanceof \stdClass) {
-                        $example = $matches[1];
+                    $metadata = preg_split('/^Example\b/im', $doc, 2)[0];
+                    if (preg_match('/^\h*@?(?:hide|hidden|api-tester[- ](?:hide|hidden))\h*$/im', $metadata)) {
+                        continue;
+                    }
+
+                    $disabled = preg_match('/^\h*@?(?:disabled|locked|api-tester[- ](?:disabled|locked))\h*$/im', $metadata) === 1;
+                    preg_match_all('/^Example([^\n]*?):\h*(?:(?!\{)[^\n]*\R\h*)?(\{[^\n]*\}\h*$|\{\R.*?^\h*\})/ims', $doc, $matches, PREG_SET_ORDER);
+                    foreach ($matches as $match) {
+                        $candidate = preg_replace('~"(?:[^"\\\\]|\\\\.)*"(*SKIP)(*F)|//[^\n]*~', '', $match[2]);
+                        $candidate = preg_replace('/:\h*(\{\{(?:company_id|user_id)\}\})/', ': "$1"', $candidate);
+                        $decoded = json_decode($candidate);
+
+                        if ($decoded instanceof \stdClass) {
+                            $label = trim($match[1]) ?: 'Example';
+                            if (preg_match('/^Example\h+\d+:\h*(.*?):?\h*$/i', strtok($match[0], "\n"), $title) && $title[1] !== '') {
+                                $label = trim($title[1], " \t:");
+                            }
+                            $examples[] = [
+                                'label' => $label,
+                                'payload' => json_encode($decoded, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
+                            ];
+                        }
                     }
                 }
             }
@@ -53,7 +73,9 @@ final class GenerateCollections extends Command
                     'method' => $method,
                     'path' => $path,
                     'name' => $route->getName(),
-                    'example' => $example,
+                    'example' => $examples[0]['payload'] ?? '{}',
+                    'examples' => $examples,
+                    'disabled' => $disabled,
                 ];
             }
         }
