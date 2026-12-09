@@ -2,28 +2,17 @@
 
 declare(strict_types=1);
 
-namespace Worxstream\ApiTester;
+namespace Anirban5400\LaravelApiTester;
 
-use Closure;
 use Illuminate\Http\Request;
-use Symfony\Component\HttpFoundation\Response;
 
 final class RequireTesterAccess
 {
-    public const SESSION_KEY = 'worxstream.api-tester.access';
-
-    public function handle(Request $request, Closure $next): Response
-    {
-        self::ensureConfigured();
-
-        abort_unless(self::granted($request), 403);
-
-        return $next($request);
-    }
+    public const SESSION_KEY = 'laravel-api-tester.access';
 
     public static function ensureConfigured(): void
     {
-        abort_unless(config('api-tester.enabled') && self::password() !== '', 404);
+        abort_unless(config('api-tester.enabled'), 404);
     }
 
     public static function password(): string
@@ -38,10 +27,19 @@ final class RequireTesterAccess
 
     public static function granted(Request $request): bool
     {
+        $user = $request->user();
+        if (! config('api-tester.enabled') || $user === null) {
+            return false;
+        }
+
+        if (self::password() === '') {
+            return true;
+        }
+
         $grant = $request->session()->get(self::SESSION_KEY);
 
-        return config('api-tester.enabled') && self::password() !== ''
-            && is_array($grant) && $grant['expires_at'] > now()->timestamp
+        return is_array($grant) && ($grant['user_id'] ?? null) === (string) $user->getAuthIdentifier()
+            && $grant['expires_at'] > now()->timestamp
             && hash_equals(self::fingerprint(), $grant['fingerprint']);
     }
 }

@@ -66,6 +66,8 @@
     .tester-card { min-width: 0; background: var(--paper); border: 1px solid var(--line); border-radius: 20px; padding: .7rem; box-shadow: 0 10px 24px rgba(57, 42, 29, .05); }
     .tester-card-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem; margin-bottom: .4rem; }
     .tester-card h2 { margin: 0; font-size: .9rem; }
+    .tester .tester-get-mode { display: flex; align-items: center; gap: .35rem; text-transform: none; letter-spacing: normal; }
+    .tester .tester-get-mode input { width: auto; margin: 0; accent-color: var(--accent); }
     .tester-card small { color: var(--muted); }
     .tester-tabs { display: flex; gap: .15rem; font-size: .75rem; padding: .14rem; border-radius: 999px; background: var(--surface-alt); border: 1px solid var(--line); }
     .tester-tabs button, .tester-display button { border-radius: 999px; }

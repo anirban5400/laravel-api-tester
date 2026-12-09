@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Worxstream\ApiTester;
+namespace Anirban5400\LaravelApiTester;
 
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -15,18 +15,29 @@ final class AccessController
     {
         RequireTesterAccess::ensureConfigured();
 
-        if (RequireTesterAccess::granted($request)) {
-            return $this->workbench();
-        }
+        $view = RequireTesterAccess::granted($request) ? 'api-tester::page' : 'api-tester::unlock';
 
-        return response()->view('api-tester::unlock')->header('Cache-Control', 'no-store');
+        return response()->view($view)->header('Cache-Control', 'no-store');
     }
 
-    public function unlock(Request $request): RedirectResponse
+    public function submit(Request $request): RedirectResponse
     {
         RequireTesterAccess::ensureConfigured();
 
-        $key = 'worxstream:api-tester:unlock:'.$request->ip();
+        return match ($request->input('action', 'unlock')) {
+            'unlock' => $this->unlock($request),
+            'lock' => $this->lock($request),
+            default => abort(400),
+        };
+    }
+
+    private function unlock(Request $request): RedirectResponse
+    {
+        if (RequireTesterAccess::password() === '') {
+            return redirect()->route('api-tester.entry');
+        }
+
+        $key = 'laravel-api-tester:unlock:'.$request->ip();
         abort_if(RateLimiter::tooManyAttempts($key, 5), 429);
 
         $password = $request->input('password');
@@ -40,6 +51,7 @@ final class AccessController
         RateLimiter::clear($key);
         $request->session()->regenerate(true);
         $request->session()->put(RequireTesterAccess::SESSION_KEY, [
+            'user_id' => (string) $request->user()->getAuthIdentifier(),
             'expires_at' => now()->addMinutes(30)->timestamp,
             'fingerprint' => RequireTesterAccess::fingerprint(),
         ]);
@@ -47,17 +59,11 @@ final class AccessController
         return redirect()->route('api-tester.entry');
     }
 
-    public function lock(Request $request): RedirectResponse
+    private function lock(Request $request): RedirectResponse
     {
-        RequireTesterAccess::ensureConfigured();
         $request->session()->forget(RequireTesterAccess::SESSION_KEY);
         $request->session()->regenerateToken();
 
         return redirect()->route('api-tester.entry');
-    }
-
-    public function workbench(): Response
-    {
-        return response()->view('api-tester::page')->header('Cache-Control', 'no-store');
     }
 }

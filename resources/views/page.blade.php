@@ -3,10 +3,12 @@
 @section('content')
     <header>
         <h1>API Tester</h1>
-        <form method="post" action="{{ route('api-tester.lock') }}">
-            @csrf
-            <button type="submit" class="secondary">Lock tester</button>
-        </form>
+        @if ((string) config('api-tester.password') !== '')
+            <form method="post" action="{{ route('api-tester.submit') }}">
+                @csrf
+                <button type="submit" class="secondary" name="action" value="lock">Log out of tester</button>
+            </form>
+        @endif
     </header>
-    @livewire('worxstream-api-tester')
+    @livewire('laravel-api-tester-workbench')
 @endsection

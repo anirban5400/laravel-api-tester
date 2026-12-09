@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Worxstream\ApiTester;
+namespace Anirban5400\LaravelApiTester;
 
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Client\ConnectionException;
@@ -39,6 +39,8 @@ class Workbench extends Component
     public ?int $responseSize = null;
 
     public string $payload = '{}';
+
+    public bool $sendGetAsJson = false;
 
     public array $parameters = [];
 
@@ -202,7 +204,10 @@ class Workbench extends Component
         }
 
         $substitutions = ['{{company_id}}' => $this->companyId, '{{user_id}}' => $this->userId];
-        $payload = json_decode(strtr($this->payload, $substitutions));
+        $requestJson = preg_replace(<<<'REGEX'
+~"(?:[^"\\]|\\.)*"(*SKIP)(*F)|//[^\r\n]*~
+REGEX, '', $this->payload);
+        $payload = json_decode(strtr($requestJson ?? $this->payload, $substitutions));
         if (! $payload instanceof stdClass) {
             throw ValidationException::withMessages(['payload' => 'Enter a valid JSON object.']);
         }
@@ -270,7 +275,9 @@ class Workbench extends Component
 
         $started = hrtime(true);
         try {
-            $options = $endpoint['method'] === 'GET' ? ['query' => (array) $payload] : ['json' => $payload];
+            $options = $endpoint['method'] === 'GET' && ! $this->sendGetAsJson
+                ? ['query' => (array) $payload]
+                : ['json' => $payload];
             $response = $client->send($endpoint['method'], $base.$path, $options);
         } catch (ConnectionException) {
             throw ValidationException::withMessages(['selected' => 'Could not connect to the configured API.']);

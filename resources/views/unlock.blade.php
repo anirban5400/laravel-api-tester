@@ -3,7 +3,7 @@
 @section('content')
     <section class="panel unlock">
         <h1>API Tester</h1>
-        <form method="post" action="{{ route('api-tester.unlock') }}">
+        <form method="post" action="{{ route('api-tester.submit') }}">
             @csrf
             <label for="tester-password">Access password</label>
             <input id="tester-password" name="password" type="password" autocomplete="current-password" required maxlength="4096">

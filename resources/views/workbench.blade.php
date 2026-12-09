@@ -120,8 +120,13 @@
                 <section class="tester-card" aria-label="Request editor">
                     <div class="tester-card-header">
                         <div>
-                            <h2>{{ ($this->selectedEndpoint['method'] ?? '') === 'GET' ? 'Query' : 'Body' }}</h2>
-                            <small>JSON with optional company_id and user_id placeholders.</small>
+                            <h2>Request</h2>
+                            @if (($this->selectedEndpoint['method'] ?? '') === 'GET' && ! ($this->selectedEndpoint['disabled'] ?? false))
+                                <label class="tester-get-mode">
+                                    <input type="checkbox" wire:model="sendGetAsJson">
+                                    Send GET payload as JSON body
+                                </label>
+                            @endif
                         </div>
                         <div class="tester-tabs">
                             <button type="button" @click="requestTab = 'headers'" :aria-pressed="requestTab === 'headers'">Headers</button>

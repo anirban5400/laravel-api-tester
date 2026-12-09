@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Worxstream\ApiTester;
+namespace Anirban5400\LaravelApiTester;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;

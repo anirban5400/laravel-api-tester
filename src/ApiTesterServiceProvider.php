@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Worxstream\ApiTester;
+namespace Anirban5400\LaravelApiTester;
 
 use Illuminate\Support\ServiceProvider;
 use Livewire\Livewire;
@@ -19,9 +19,8 @@ final class ApiTesterServiceProvider extends ServiceProvider
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'api-tester');
         $this->loadRoutesFrom(__DIR__.'/../routes/web.php');
 
-        Livewire::addComponent('worxstream-api-tester', class: Workbench::class);
-        Livewire::addComponent('worxstream-api-tester-admin', class: AdminWorkbench::class);
-        Livewire::addPersistentMiddleware([RequireTesterAccess::class]);
+        Livewire::addComponent('laravel-api-tester-workbench', class: Workbench::class);
+        Livewire::addComponent('laravel-api-tester-admin', class: AdminWorkbench::class);
 
         $this->commands([GenerateCollections::class]);
     }

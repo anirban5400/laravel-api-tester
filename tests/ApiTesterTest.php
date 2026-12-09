@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use Anirban5400\LaravelApiTester\GenerateCollections;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Artisan;
@@ -13,7 +14,6 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
-use Worxstream\ApiTester\GenerateCollections;
 
 final class ApiTesterTest extends TestCase
 {
@@ -26,6 +26,9 @@ final class ApiTesterTest extends TestCase
         parent::setUp();
 
         $this->withHeader('Sec-Fetch-Site', 'same-origin');
+        $this->actingAs(new GenericUser(['id' => 1]));
+        Route::get('/fixture-login', static fn () => 'Sign in')->name('login');
+        Route::getRoutes()->refreshNameLookups();
 
         config(['session.driver' => 'array', 'cache.default' => 'array', 'api-tester.base_url' => 'http://api.example.test']);
         Route::get('/api/items/{item}', [ApiTesterFixtureController::class, 'show'])->name('fixture.items');
@@ -34,26 +37,49 @@ final class ApiTesterTest extends TestCase
         $this->artisan('api-tester:generate')->assertSuccessful();
     }
 
-    public function test_missing_password_and_disabled_configuration_fail_closed(): void
+    public function test_guest_must_sign_in_even_with_the_tester_password(): void
+    {
+        auth()->forgetGuards();
+
+        $this->get(self::ENTRY)->assertRedirect(route('login'));
+        $this->post(self::ENTRY, ['password' => self::PASSWORD])->assertRedirect(route('login'));
+
+        config(['api-tester.password' => '']);
+        $this->get(self::ENTRY)->assertRedirect(route('login'));
+    }
+
+    public function test_signed_in_user_can_open_the_tester_without_an_optional_password(): void
     {
         config(['api-tester.password' => '']);
-        $this->get(self::ENTRY)->assertNotFound();
-        $this->post(self::ENTRY.'/unlock', ['password' => ''])->assertNotFound();
+        $page = $this->get(self::ENTRY)->assertOk()->assertSee('Generate collections')->assertDontSee('Access password');
+        $this->assertSame(1, preg_match('/wire:snapshot="([^"]+)"/', $page->getContent(), $matches));
+        $snapshot = html_entity_decode($matches[1], ENT_QUOTES);
+        $this->update($snapshot, ['search' => 'items'], [])->assertOk();
 
-        config(['api-tester.password' => self::PASSWORD, 'api-tester.enabled' => false]);
-        $this->get(self::ENTRY.'/workbench')->assertNotFound();
+        auth()->forgetGuards();
+        $this->update($snapshot)->assertForbidden();
+    }
+
+    public function test_disabled_configuration_fails_closed(): void
+    {
+        config(['api-tester.enabled' => false]);
+        $this->get(self::ENTRY)->assertNotFound();
+        $this->post(self::ENTRY, ['password' => self::PASSWORD])->assertNotFound();
     }
 
     public function test_password_form_and_rate_limit(): void
     {
         $this->get(self::ENTRY)->assertOk()->assertSee('Access password')->assertSee('name="_token"', false);
-        $this->get(self::ENTRY.'/workbench')->assertForbidden();
+        $this->get(self::ENTRY.'/workbench')->assertNotFound();
+        $this->post(self::ENTRY.'/unlock')->assertNotFound();
+        $this->post(self::ENTRY.'/lock')->assertNotFound();
+        $this->post(self::ENTRY, ['action' => 'unknown'])->assertStatus(400);
 
         for ($attempt = 0; $attempt < 5; $attempt++) {
-            $this->post(self::ENTRY.'/unlock', ['password' => 'wrong'])->assertSessionHasErrors('password');
+            $this->post(self::ENTRY, ['password' => 'wrong'])->assertSessionHasErrors('password');
         }
 
-        $this->post(self::ENTRY.'/unlock', ['password' => self::PASSWORD])->assertStatus(429);
+        $this->post(self::ENTRY, ['password' => self::PASSWORD])->assertStatus(429);
     }
 
     public function test_package_discovers_routes_generates_examples_and_sends_api_requests(): void
@@ -86,10 +112,37 @@ final class ApiTesterTest extends TestCase
             && $request->hasHeader('X-User-Id', '456'));
     }
 
+    public function test_get_can_send_a_json_body_with_comments_removed(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake(['http://api.example.test/api/items/*' => Http::response(['result' => 'ready'])]);
+        $snapshot = $this->selectFixtureEndpoint($this->unlockAndReadSnapshot());
+
+        $this->update($snapshot, [
+            'sendGetAsJson' => true,
+            'payload' => <<<'JSON'
+                {
+                    // The route consumes this value.
+                    "item": "example",
+                    "url": "https://example.test/items"
+                }
+                JSON,
+        ])->assertOk()->assertSee('ready');
+
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'GET'
+            && $request->url() === 'http://api.example.test/api/items/example'
+            && $request->hasHeader('Content-Type', 'application/json')
+            && $request->data() === ['url' => 'https://example.test/items']);
+    }
+
     public function test_livewire_update_denies_stale_password_expired_and_locked_grants(): void
     {
         Http::fake();
         $snapshot = $this->unlockAndReadSnapshot();
+
+        $this->actingAs(new GenericUser(['id' => 2]));
+        $this->update($snapshot)->assertForbidden();
+        $this->actingAs(new GenericUser(['id' => 1]));
 
         config(['api-tester.password' => 'rotated']);
         $this->update($snapshot)->assertForbidden();
@@ -99,7 +152,8 @@ final class ApiTesterTest extends TestCase
         $this->update($snapshot)->assertForbidden();
         $this->travelBack();
 
-        $this->post(self::ENTRY.'/lock')->assertRedirect(self::ENTRY);
+        $this->post(self::ENTRY, ['action' => 'lock'])->assertRedirect(self::ENTRY);
+        $this->get(self::ENTRY)->assertOk()->assertSee('Access password')->assertDontSee('Log out of tester');
         $this->update($snapshot)->assertForbidden();
         Http::assertNothingSent();
     }
@@ -230,9 +284,10 @@ final class ApiTesterTest extends TestCase
             return $permitted && $user->id === 1;
         });
         Route::middleware('web')->get('/demo-admin/api-tester', static fn () => Blade::render(
-            "@extends('api-tester::layout') @section('content') @livewire('worxstream-api-tester-admin') @endsection"
+            "@extends('api-tester::layout') @section('content') @livewire('laravel-api-tester-admin') @endsection"
         ));
 
+        auth()->forgetGuards();
         $this->get('/demo-admin/api-tester')->assertForbidden();
         $this->actingAs(new GenericUser(['id' => 2]))->get('/demo-admin/api-tester')->assertForbidden();
         $this->actingAs(new GenericUser(['id' => 1]));
@@ -251,8 +306,8 @@ final class ApiTesterTest extends TestCase
 
     private function unlockAndReadSnapshot(): string
     {
-        $this->post(self::ENTRY.'/unlock', ['password' => self::PASSWORD])->assertRedirect(self::ENTRY);
-        $page = $this->get(self::ENTRY)->assertOk()->assertSee('Lock tester')->assertSee('livewire.js')->assertSee('Search collections or endpoints');
+        $this->post(self::ENTRY, ['password' => self::PASSWORD])->assertRedirect(self::ENTRY);
+        $page = $this->get(self::ENTRY)->assertOk()->assertSee('Log out of tester')->assertSee('livewire.js')->assertSee('Search collections or endpoints');
         $this->assertSame(1, preg_match('/wire:snapshot="([^"]+)"/', $page->getContent(), $matches));
 
         return html_entity_decode($matches[1], ENT_QUOTES);

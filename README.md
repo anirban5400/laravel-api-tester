@@ -8,10 +8,10 @@ Run these commands in the consuming application:
 
 ```sh
 composer config repositories.api-tester git https://github.com/anirban5400/laravel-api-tester.git
-composer require anirban5400/laravel-api-tester:^1.1
+composer require anirban5400/laravel-api-tester:dev-main
 ```
 
-Set a distinct password in the consuming application's environment:
+Set the path in the consuming application's environment. Add a distinct tester password if you want a second gate after sign-in:
 
 ```dotenv
 API_TESTER_ENABLED=true
@@ -19,17 +19,64 @@ API_TESTER_PATH=laravel-api-tester
 API_TESTER_PASSWORD="replace-with-a-long-random-password"
 ```
 
-The tester uses the consuming application's `APP_URL` as its API base URL. Set `API_TESTER_BASE_URL` to use a different trusted API base. Use HTTPS for deployed tester pages and remote API targets. If the app caches configuration or routes, rebuild those caches using its usual deployment steps after changing these settings.
+Use a path that the application has available. The tester uses `APP_URL` as the API base URL by default. Set `API_TESTER_BASE_URL` if the endpoints use a different trusted base. If the application caches configuration or routes, rebuild those caches using its normal deployment steps after changing these settings.
 
-Open the configured path, such as `/laravel-api-tester`, on the consuming application's domain. Enter the configured password to open the workbench at that same URL. Generate the collection from the workbench or the command line. The grant lasts 30 minutes. **Lock tester** ends that grant without signing the user out of the host application. Change the environment password and reload configuration to revoke previous grants.
+Open `/laravel-api-tester`, or the custom path you configured. The tester requires the application's normal login through its default authentication guard. The host must provide a named `login` route or configure Laravel's guest redirect so unauthenticated visitors can sign in.
+
+Leave `API_TESTER_PASSWORD` empty to open the workbench immediately after signing in. If you set it, the workbench also requires the tester password and grants access for 30 minutes. **Log out of tester** clears that grant and preserves the host login. When using host login alone, sign out of the host app to end tester access. Changing the tester password and reloading configuration revokes earlier grants.
+
+## Generate API documentation and examples
+
+Run this in the **consuming Laravel application**:
 
 ```sh
 php artisan api-tester:generate
 ```
 
-Run the command or click **Generate collections** in the workbench after changing API routes or request examples. Both replace the same private collection at `storage/app/private/api-tester/endpoints.json`. The workbench also shows a report for application controller routes with missing or invalid examples. It includes GET, POST, PUT, PATCH, and DELETE routes under `/api` without a domain constraint. Controller methods can provide an inline `Example: {"limit": 3}` or a JSON object on the following lines. Numbered examples are selectable in the request editor. Add a `// Note: ...` line inside an example to display guidance beside that example. If controller routes share a method, use `@api-tester-route route.name` to start route-specific PHPDoc. An annotation can list several space-separated route names. PHPDoc above the first annotation applies to every route. Use @api-tester-hide to omit a controller endpoint from the collection or @api-tester-disabled to display it without allowing requests. Routes without an example start with an empty JSON object.
+The command discovers registered GET, POST, PUT, PATCH, and DELETE routes under `/api` without a domain constraint. It reads request examples from controller method PHPDoc and replaces the workbench's private JSON collection at `storage/app/private/api-tester/endpoints.json`. Rerun it after changing routes or PHPDoc, or click the refresh button beside the workbench's collection search. The workbench reports application controller endpoints with missing or invalid examples.
 
-Search the endpoint sidebar, choose an endpoint, fill any path parameters, and enter an API bearer token when required. The request editor accepts a JSON payload and safe custom headers. Use {{company_id}} and {{user_id}} in payloads or headers with the corresponding environment fields. Bearer tokens are cleared after a send. The browser remembers the sidebar, layout, and active tabs. An example or JSON payload can supply named path parameters. A dedicated path field takes precedence, and the tester removes values used as path parameters from the outgoing query or body. GET payloads become query parameters. Other supported methods send a JSON body. The workbench displays the HTTP status, selected response headers, and up to 64 KiB of response text. API authentication continues to be handled by the destination application.
+### Add a payload example
+
+In the host app's `routes/api.php`, register a route such as:
+
+```php
+use App\Http\Controllers\ProjectController;
+use Illuminate\Support\Facades\Route;
+
+Route::patch('/projects/{project}', [ProjectController::class, 'update'])
+    ->name('api.projects.update');
+```
+
+On the corresponding controller method, add PHPDoc above its declaration:
+
+```php
+/**
+ * Example 1: Rename project:
+ * {
+ *   // Note: Use a project ID from your test data.
+ *   "project": 42,
+ *   "name": "Demo project"
+ * }
+ *
+ * Example 2: Archive project:
+ * {"project": 42, "archived": true}
+ */
+```
+
+These are illustrative payloads. Use the fields your controller validates. After regeneration, choose a labeled example in the request editor. In the first example, `project` fills `{project}` and the request body contains only `{"name":"Demo project"}`. A dedicated path field overrides the value from the payload.
+
+- A one-line example can be written as `Example: {"limit": 10}`.
+- When multiple routes share a controller method, start each route-specific block with `@api-tester-route` followed by the route name. A block can list several space-separated names. PHPDoc above the first annotation applies to every route.
+- Use `@api-tester-hide` to omit an endpoint or `@api-tester-disabled` to list it with sending disabled. Routes without an example start with an empty JSON object.
+
+## Send and inspect a request
+
+1. Search for an endpoint in the sidebar and select it.
+2. Enter the API bearer token if the endpoint requires one. Use `{{company_id}}` and `{{user_id}}` in payloads or headers to insert the corresponding environment values.
+3. Choose an example or edit the payload. The payload accepts a JSON object and optional `//` comments. For GET, the editor contents become query parameters by default. Select **Send GET payload as JSON body** if the endpoint expects a body. The other supported methods send JSON.
+4. Click **Send** to inspect the HTTP status, timing, size, selected headers, and response body. The display shows up to 64 KiB of response text.
+
+The API endpoint applies its own authentication. The workbench clears bearer tokens after a send and remembers the sidebar, layout, and active tabs.
 
 ## Develop and test
 
@@ -46,7 +93,26 @@ Enable the tester in the demo environment and set the test password to `local-de
 php artisan test --compact tests/Feature/ApiTesterTest.php
 ```
 
-Publish releases from the package repository. On a consuming application, run `composer update anirban5400/laravel-api-tester` to pick up new compatible tags. To uninstall, run `composer remove anirban5400/laravel-api-tester`, remove the tester environment variables, and refresh application caches. The consumer owns its generated collection file.
+## Versioning and feature upgrades
+
+Every release increases the version. Use a patch bump for compatible fixes, a minor bump for compatible features, and a major bump for breaking changes. Composer reads the version from the Git tag.
+
+Check the published tags, verify the release in an independent Laravel app, and tag the tested commit. Publish the commit and its annotated tag together. Update the install command to require the new release as its minimum version, and verify the tag on GitHub before sharing the command.
+
+The next planned release is `v2.0.0` because the PHP namespace, Livewire aliases, and standalone routes changed. The install command above uses `dev-main` until the new tag is published.
+
+For a feature release, remove the old package and reinstall the new version **in the consuming Laravel application**. Once `v2.0.0` is published, run:
+
+```sh
+composer remove anirban5400/laravel-api-tester
+composer require 'anirban5400/laravel-api-tester:^2.0.0'
+php artisan api-tester:generate
+composer show anirban5400/laravel-api-tester
+```
+
+Keep the existing `API_TESTER_*` settings during the reinstall. If the app manually registers the provider, remove the old registration and use Composer discovery. Update imports to `Anirban5400\LaravelApiTester` and embedded components to `laravel-api-tester-admin` where applicable. Refresh config and route caches if the app uses them, then sign in to the tester again.
+
+To uninstall permanently, remove the Composer package and its environment settings, then refresh application caches. The generated collection belongs to the consuming app.
 
 ## Embed in an existing admin area
 
@@ -68,5 +134,5 @@ In the admin layout, load Livewire styles and scripts once and include the workb
 Mount the admin workbench in your page content.
 
 ```blade
-@livewire('worxstream-api-tester-admin')
+@livewire('laravel-api-tester-admin')
 ```

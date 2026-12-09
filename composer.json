@@ -1,6 +1,6 @@
 {
     "name": "anirban5400/laravel-api-tester",
-    "description": "A password-protected API workbench for Laravel applications.",
+    "description": "A login-protected API workbench for Laravel applications.",
     "type": "library",
     "license": "proprietary",
     "require": {
@@ -10,12 +10,12 @@
     },
     "autoload": {
         "psr-4": {
-            "Worxstream\\ApiTester\\": "src/"
+            "Anirban5400\\LaravelApiTester\\": "src/"
         }
     },
     "extra": {
         "laravel": {
-            "providers": ["Worxstream\\ApiTester\\ApiTesterServiceProvider"]
+            "providers": ["Anirban5400\\LaravelApiTester\\ApiTesterServiceProvider"]
         }
     }
 }
