@@ -8,7 +8,7 @@ After publishing a release tag to the private repository, grant Composer access 
 
 ```sh
 composer config repositories.api-tester vcs '<private-git-url>'
-composer require worxstream/api-tester:^1.0
+composer require anirban5400/laravel-api-tester:^1.0.1
 ```
 
 Set a distinct password in the consuming application's environment:
@@ -37,7 +37,7 @@ Clone the package into a directory adjacent to an independent Laravel 13 demo ap
 
 ```sh
 composer config repositories.api-tester path ../laravel-api-tester
-composer require worxstream/api-tester:dev-main
+composer require anirban5400/laravel-api-tester:dev-main
 ```
 
 Enable the tester in the demo environment and set the test password to `local-demo-test-only`. Copy `tests/ApiTesterTest.php` from the package to `tests/Feature/ApiTesterTest.php` in the demo, then run:
@@ -46,7 +46,7 @@ Enable the tester in the demo environment and set the test password to `local-de
 php artisan test --compact tests/Feature/ApiTesterTest.php
 ```
 
-Publish releases from the package repository. On a consuming application, run `composer update worxstream/api-tester` to pick up new compatible tags. To uninstall, run `composer remove worxstream/api-tester`, remove the tester environment variables, and refresh application caches. The consumer owns its generated collection file.
+Publish releases from the package repository. On a consuming application, run `composer update anirban5400/laravel-api-tester` to pick up new compatible tags. To uninstall, run `composer remove anirban5400/laravel-api-tester`, remove the tester environment variables, and refresh application caches. The consumer owns its generated collection file.
 
 ## Worxstream integration
 

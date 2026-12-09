@@ -1,5 +1,5 @@
 {
-    "name": "worxstream/api-tester",
+    "name": "anirban5400/laravel-api-tester",
     "description": "A password-protected API workbench for Laravel applications.",
     "type": "library",
     "license": "proprietary",
