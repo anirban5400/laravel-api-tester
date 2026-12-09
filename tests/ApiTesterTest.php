@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use Illuminate\Auth\GenericUser;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
@@ -140,6 +144,111 @@ final class ApiTesterTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_regeneration_reports_bad_examples_and_preserves_route_specific_examples(): void
+    {
+        $snapshot = $this->selectFixtureEndpoint($this->unlockAndReadSnapshot());
+        Route::get('/api/docs/items/read', [ApiTesterFixtureController::class, 'documented'])->name('fixture.docs.read');
+        Route::post('/api/docs/items/write', [ApiTesterFixtureController::class, 'documented'])->name('fixture.docs.write');
+        Route::get('/api/docs/missing', [ApiTesterFixtureController::class, 'undocumented']);
+
+        $this->update($snapshot, [], [['method' => 'generateCollections', 'params' => []]])
+            ->assertOk()->assertSee('endpoints generated')->assertSee('Controller method has no PHPDoc')
+            ->assertSee('An example is invalid or incomplete JSON')
+            ->assertJsonPath('components.0.effects.html', fn ($html) => str_contains($html, '/api/items/{item}'));
+
+        $collection = json_decode(file_get_contents(storage_path(GenerateCollections::FILE)), true);
+        $read = $collection['GET /api/docs/items/read'];
+        $this->assertSame('Nested data', $read['examples'][0]['label']);
+        $this->assertSame('Use an existing item.', $read['examples'][0]['note']);
+        $this->assertSame(['extra' => ['text' => 'https://example.test/{id}']], json_decode($read['example'], true));
+        $this->assertNull($read['example_problem']);
+        $this->assertSame('{}', $collection['POST /api/docs/items/write']['example']);
+        $this->get('/api-tester/endpoints.json')->assertNotFound();
+    }
+
+    public function test_failed_regeneration_keeps_the_previous_collection(): void
+    {
+        $snapshot = $this->unlockAndReadSnapshot();
+        $path = storage_path(GenerateCollections::FILE);
+        $previous = file_get_contents($path);
+        Artisan::shouldReceive('call')->once()->with('api-tester:generate')->andReturn(1);
+
+        $this->update($snapshot, [], [['method' => 'generateCollections', 'params' => []]])
+            ->assertOk()->assertSee('Could not generate the API collection.');
+        $this->assertSame($previous, file_get_contents($path));
+    }
+
+    public function test_payload_path_parameters_are_consumed_and_explicit_fields_take_precedence(): void
+    {
+        Route::post('/api/items/{item}', [ApiTesterFixtureController::class, 'show']);
+        $this->artisan('api-tester:generate')->assertSuccessful();
+
+        Http::preventStrayRequests();
+        Http::fake(['http://api.example.test/api/items/*' => Http::response(['result' => 'ready'])]);
+        $snapshot = $this->unlockAndReadSnapshot();
+        $get = $this->selectFixtureEndpoint($snapshot);
+
+        $this->update($get, [
+            'payload' => '{"item":"a+b","limit":3}',
+        ])->assertOk()->assertSee('ready');
+        $post = $this->update($snapshot, [], [['method' => 'selectEndpoint', 'params' => ['POST /api/items/{item}']]])
+            ->assertOk()->json('components.0.snapshot');
+        $this->update($post, [
+            'parameters' => ['item' => 'override'],
+            'payload' => '{"item":"unused","limit":3}',
+        ])->assertOk()->assertSee('ready');
+
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'GET'
+            && $request->url() === 'http://api.example.test/api/items/a%2Bb?limit=3');
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
+            && $request->url() === 'http://api.example.test/api/items/override'
+            && $request->data() === ['limit' => 3]);
+    }
+
+    public function test_older_collections_render_without_report_or_example_notes(): void
+    {
+        $file = storage_path(GenerateCollections::FILE);
+        $collection = json_decode(file_get_contents($file), true);
+        foreach ($collection as &$endpoint) {
+            unset($endpoint['example_problem']);
+            foreach ($endpoint['examples'] as &$example) {
+                unset($example['note']);
+            }
+            unset($example);
+        }
+        unset($endpoint);
+        file_put_contents($file, json_encode($collection, JSON_THROW_ON_ERROR));
+
+        $this->selectFixtureEndpoint($this->unlockAndReadSnapshot());
+    }
+
+    public function test_host_admin_component_rechecks_gate_and_login_on_updates(): void
+    {
+        config(['api-tester.enabled' => false, 'api-tester.admin_ability' => 'view-api-tester']);
+        $permitted = true;
+        Gate::define('view-api-tester', static function (GenericUser $user) use (&$permitted): bool {
+            return $permitted && $user->id === 1;
+        });
+        Route::middleware('web')->get('/demo-admin/api-tester', static fn () => Blade::render(
+            "@extends('api-tester::layout') @section('content') @livewire('worxstream-api-tester-admin') @endsection"
+        ));
+
+        $this->get('/demo-admin/api-tester')->assertForbidden();
+        $this->actingAs(new GenericUser(['id' => 2]))->get('/demo-admin/api-tester')->assertForbidden();
+        $this->actingAs(new GenericUser(['id' => 1]));
+        $page = $this->get('/demo-admin/api-tester')->assertOk()->assertSee('Generate collections');
+        $this->assertSame(1, preg_match('/wire:snapshot="([^"]+)"/', $page->getContent(), $matches));
+        $snapshot = html_entity_decode($matches[1], ENT_QUOTES);
+        $this->update($snapshot, ['search' => 'items'], [])->assertOk();
+
+        $permitted = false;
+        $this->update($snapshot, [], [['method' => 'generateCollections', 'params' => []]])->assertForbidden();
+        $permitted = true;
+        auth()->forgetGuards();
+        $this->flushSession();
+        $this->update($snapshot)->assertForbidden();
+    }
+
     private function unlockAndReadSnapshot(): string
     {
         $this->post(self::ENTRY.'/unlock', ['password' => self::PASSWORD])->assertRedirect(self::ENTRY.'/workbench');
@@ -184,6 +293,28 @@ final class ApiTesterFixtureController
     public function show(): array
     {
         return ['result' => 'ready'];
+    }
+
+    /**
+     * @api-tester-route fixture.docs.read
+     * Example 1: Nested data:
+     * {
+     *   // Note: Use an existing item.
+     *   "extra": {
+     *     "text": "https://example.test/{id}"
+     *   }
+     * }
+     * @api-tester-route fixture.docs.write
+     * Example: {"incomplete":
+     */
+    public function documented(): array
+    {
+        return [];
+    }
+
+    public function undocumented(): array
+    {
+        return [];
     }
 
     /**

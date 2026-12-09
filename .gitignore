@@ -1,0 +1,13 @@
+# macOS System Files - Comprehensive coverage
+.DS_Store
+*/.DS_Store
+**/.DS_Store
+**/*/.DS_Store
+**/*/*/.DS_Store
+**/*/*/*/.DS_Store
+**/*/*/*/*/.DS_Store
+**/*/*/*/*/*/.DS_Store
+**/*/*/*/*/*/*/.DS_Store
+**/*/*/*/*/*/*/*/.DS_Store
+**/*/*/*/*/*/*/*/*/.DS_Store
+**/*/*/*/*/*/*/*/*/*/.DS_Store

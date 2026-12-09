@@ -10,6 +10,7 @@
         * { box-sizing: border-box; }
         body { margin: 0; background: #f3f6fa; color: #14263d; font: 16px/1.5 system-ui, sans-serif; }
         main { max-width: 74rem; margin: 2rem auto; padding: 0 1rem; }
+        main:has(.tester) { max-width: none; margin: 1.25rem auto; padding: 0 clamp(.75rem, 1.1vw, 1.75rem); }
         header, .actions { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
         h1, h2 { margin: 0 0 .75rem; }
         h1 { font-size: 1.8rem; }

@@ -1,6 +1,11 @@
 <style>
-    [x-cloak] { display: none !important; }
-    main:has(.tester) { max-width: none; margin: 1.25rem auto; padding: 0 clamp(.75rem, 1.1vw, 1.75rem); }
+    .tester-generation { display: flex; align-items: baseline; flex-wrap: wrap; gap: .5rem 1rem; margin-bottom: .75rem; }
+    .tester-generation details { flex-basis: 100%; overflow-wrap: anywhere; }
+    .tester-generation summary { cursor: pointer; }
+    .tester-subgroup { padding: .45rem .75rem .15rem; font-weight: 600; }
+    .tester-locked { padding: 0 .75rem; }
+
+    .tester [x-cloak] { display: none !important; }
     .tester {
         --line: #e5dcd3; --muted: #78695b; --accent: #fb6835; --paper: #fffdf9;
         min-height: 79vh; padding: .75rem; color: #2b2219; font-size: .875rem;

@@ -27,9 +27,9 @@ Generate the collection and open `/tools/api-tester` on the consuming applicatio
 php artisan api-tester:generate
 ```
 
-The command replaces `storage/app/private/api-tester/endpoints.json` with the current collection. Regenerate it after changing API routes or request examples. It includes GET, POST, PUT, PATCH, and DELETE routes under `/api` without a domain constraint. Controller methods can provide an inline `Example: {"limit": 3}` or a JSON object on the following lines. Numbered examples are selectable in the request editor. Use @api-tester-hide to omit a controller endpoint from the collection or @api-tester-disabled to display it without allowing requests. Routes without an example start with an empty JSON object.
+Run the command or click **Generate collections** in the workbench after changing API routes or request examples. Both replace the same private collection at `storage/app/private/api-tester/endpoints.json`. The workbench also shows a report for application controller routes with missing or invalid examples. It includes GET, POST, PUT, PATCH, and DELETE routes under `/api` without a domain constraint. Controller methods can provide an inline `Example: {"limit": 3}` or a JSON object on the following lines. Numbered examples are selectable in the request editor. Add a `// Note: ...` line inside an example to display guidance beside that example. If controller routes share a method, use `@api-tester-route route.name` to start route-specific PHPDoc. An annotation can list several space-separated route names. PHPDoc above the first annotation applies to every route. Use @api-tester-hide to omit a controller endpoint from the collection or @api-tester-disabled to display it without allowing requests. Routes without an example start with an empty JSON object.
 
-Search the endpoint sidebar, choose an endpoint, fill any path parameters, and enter an API bearer token when required. The request editor accepts a JSON payload and safe custom headers. Use {{company_id}} and {{user_id}} in payloads or headers with the corresponding environment fields. Bearer tokens are cleared after a send and the workbench uses no browser persistent storage. GET payloads become query parameters. Other supported methods send a JSON body. The workbench displays the HTTP status, selected response headers, and up to 64 KiB of response text. API authentication continues to be handled by the destination application.
+Search the endpoint sidebar, choose an endpoint, fill any path parameters, and enter an API bearer token when required. The request editor accepts a JSON payload and safe custom headers. Use {{company_id}} and {{user_id}} in payloads or headers with the corresponding environment fields. Bearer tokens are cleared after a send. The browser remembers the sidebar, layout, and active tabs. An example or JSON payload can supply named path parameters. A dedicated path field takes precedence, and the tester removes values used as path parameters from the outgoing query or body. GET payloads become query parameters. Other supported methods send a JSON body. The workbench displays the HTTP status, selected response headers, and up to 64 KiB of response text. API authentication continues to be handled by the destination application.
 
 ## Develop and test
 
@@ -48,6 +48,25 @@ php artisan test --compact tests/Feature/ApiTesterTest.php
 
 Publish releases from the package repository. On a consuming application, run `composer update anirban5400/laravel-api-tester` to pick up new compatible tags. To uninstall, run `composer remove anirban5400/laravel-api-tester`, remove the tester environment variables, and refresh application caches. The consumer owns its generated collection file.
 
-## Worxstream integration
+## Embed in an existing admin area
 
-Install a reviewed release in Worxstream when host changes are scheduled. Keep the standalone password routes separate from the eventual Super Admin integration. When adding that integration, register a host-owned admin route and enforce its authorization on the initial page and all Livewire updates. Integrating Worxstream's existing collections and master-token behavior requires an explicit host adapter and regression tests.
+Set `API_TESTER_ADMIN_ABILITY=view-api-tester` and define that Gate ability using the host application's admin policy. The embedded component uses the host's authenticated web session and rechecks the ability on each Livewire request. The standalone password route can be disabled independently.
+
+Register a host-owned route and use your existing middleware:
+
+```php
+Route::view('/admin/api-tester', 'admin.api-tester')
+    ->middleware(['auth', 'can:view-api-tester']);
+```
+
+In the admin layout, load Livewire styles and scripts once and include the workbench stylesheet in the document head.
+
+```blade
+@include('api-tester::styles')
+```
+
+Mount the admin workbench in your page content.
+
+```blade
+@livewire('worxstream-api-tester-admin')
+```

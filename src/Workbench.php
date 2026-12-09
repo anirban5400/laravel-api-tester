@@ -6,6 +6,7 @@ namespace Worxstream\ApiTester;
 
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
@@ -13,8 +14,9 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 use stdClass;
+use Throwable;
 
-final class Workbench extends Component
+class Workbench extends Component
 {
     public string $selected = '';
 
@@ -50,6 +52,9 @@ final class Workbench extends Component
 
     #[Locked]
     public array $responseHeaders = [];
+
+    #[Locked]
+    public string $generationMessage = '';
 
     public function boot(): void
     {
@@ -87,16 +92,46 @@ final class Workbench extends Component
             $parts = explode('/', trim($endpoint['path'], '/'));
             $folder = preg_match('/^v\d+$/i', $parts[1] ?? '') ? 2 : 1;
             $group = $parts[$folder] ?? 'api';
-            $label = $key.' '.($endpoint['name'] ?? '').' '.$group;
+            $subgroup = $parts[$folder + 1] ?? '';
+            $subgroup = isset($parts[$folder + 2]) && ! str_starts_with($subgroup, '{') ? $subgroup : '';
+            $label = $key.' '.($endpoint['name'] ?? '').' '.$group.' '.$subgroup;
 
             if ($search === '' || str_contains(mb_strtolower($label), $search)) {
-                $collections[$group][$key] = $endpoint;
+                $collections[$group][$subgroup][$key] = $endpoint;
             }
         }
 
         ksort($collections, SORT_NATURAL | SORT_FLAG_CASE);
 
         return $collections;
+    }
+
+    #[Computed]
+    public function missingExamples(): array
+    {
+        return array_filter($this->endpoints, static fn (array $endpoint): bool => isset($endpoint['example_problem']));
+    }
+
+    public function generateCollections(): void
+    {
+        try {
+            if (Artisan::call('api-tester:generate') !== 0) {
+                $this->generationMessage = 'Could not generate the API collection.';
+
+                return;
+            }
+        } catch (Throwable $exception) {
+            report($exception);
+            $this->generationMessage = 'Could not generate the API collection.';
+
+            return;
+        }
+
+        unset($this->endpoints, $this->selectedEndpoint, $this->collections, $this->missingExamples);
+        if ($this->selected !== '' && $this->selectedEndpoint === null) {
+            $this->selectEndpoint('');
+        }
+        $this->generationMessage = count($this->endpoints).' endpoints generated.';
     }
 
     public function selectEndpoint(string $key): void
@@ -117,7 +152,7 @@ final class Workbench extends Component
     {
         $example = $this->selectedEndpoint['examples'][$this->exampleIndex] ?? null;
 
-        if ($example !== null) {
+        if ($example !== null && ! ($this->selectedEndpoint['disabled'] ?? false)) {
             $this->payload = $example['payload'];
         }
     }
@@ -132,7 +167,7 @@ final class Workbench extends Component
     {
         $this->reset('exampleIndex', 'parameters', 'status', 'responseBody', 'responseHeaders', 'duration', 'responseSize');
         $this->resetValidation();
-        $this->payload = $this->selectedEndpoint['example'] ?? '{}';
+        $this->payload = ($this->selectedEndpoint['disabled'] ?? false) ? '{}' : ($this->selectedEndpoint['example'] ?? '{}');
     }
 
     public function send(): void
@@ -162,8 +197,17 @@ final class Workbench extends Component
             throw ValidationException::withMessages(['payload' => 'Enter a valid JSON object.']);
         }
 
-        $path = preg_replace_callback('/\/?\{([a-zA-Z_][a-zA-Z_0-9]*)(\?)?\}/', function (array $match): string {
-            $value = $this->parameters[$match[1]] ?? '';
+        $consumed = [];
+        $path = preg_replace_callback('/\/?\{([a-zA-Z_][a-zA-Z_0-9]*)(\?)?\}/', function (array $match) use ($payload, &$consumed): string {
+            $name = $match[1];
+            $consumed[] = $name;
+            $value = $this->parameters[$name] ?? '';
+            if ($value === '') {
+                $value = $payload->{$name} ?? '';
+                if (is_int($value)) {
+                    $value = (string) $value;
+                }
+            }
 
             if ($value === '' && isset($match[2])) {
                 return '';
@@ -175,6 +219,10 @@ final class Workbench extends Component
 
             return (str_starts_with($match[0], '/') ? '/' : '').rawurlencode($value);
         }, $endpoint['path']);
+
+        foreach ($consumed as $name) {
+            unset($payload->{$name});
+        }
 
         $base = $this->baseUrl;
         $parts = parse_url($base);
@@ -238,6 +286,6 @@ final class Workbench extends Component
     {
         preg_match_all('/\{([a-zA-Z_][a-zA-Z_0-9]*)\??\}/', $this->selectedEndpoint['path'] ?? '', $matches);
 
-        return view('api-tester::workbench', ['parameterNames' => $matches[1]]);
+        return view('api-tester::workbench', ['parameterNames' => array_unique($matches[1])]);
     }
 }

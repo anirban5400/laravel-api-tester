@@ -20,10 +20,9 @@ final class ApiTesterServiceProvider extends ServiceProvider
         $this->loadRoutesFrom(__DIR__.'/../routes/web.php');
 
         Livewire::addComponent('worxstream-api-tester', class: Workbench::class);
+        Livewire::addComponent('worxstream-api-tester-admin', class: AdminWorkbench::class);
         Livewire::addPersistentMiddleware([RequireTesterAccess::class]);
 
-        if ($this->app->runningInConsole()) {
-            $this->commands([GenerateCollections::class]);
-        }
+        $this->commands([GenerateCollections::class]);
     }
 }

@@ -1,4 +1,47 @@
-<div class="tester" x-data="{ sidebar: true, split: false, requestTab: 'payload', responseTab: 'payload' }">
+<div class="tester"
+    x-data="{
+        sidebar: true,
+        split: false,
+        requestTab: 'payload',
+        responseTab: 'payload',
+        preferenceKey: 'laravel-api-tester:layout:' + window.location.pathname,
+        init() {
+            try {
+                const saved = JSON.parse(localStorage.getItem(this.preferenceKey)) || {};
+                this.sidebar = saved.sidebar !== false;
+                this.split = saved.split === true;
+                this.requestTab = saved.requestTab === 'headers' ? 'headers' : 'payload';
+                this.responseTab = saved.responseTab === 'headers' ? 'headers' : 'payload';
+            } catch {}
+        },
+        savePreferences() {
+            const { sidebar, split, requestTab, responseTab } = this;
+            try {
+                localStorage.setItem(this.preferenceKey, JSON.stringify({ sidebar, split, requestTab, responseTab }));
+            } catch {}
+        }
+    }"
+    x-effect="savePreferences()">
+    <div class="tester-generation">
+        <button type="button" wire:click="generateCollections" wire:loading.attr="disabled" wire:target="generateCollections">Generate collections</button>
+        <span role="status">
+            <span wire:loading wire:target="generateCollections">Generating collections…</span>
+            <span wire:loading.remove wire:target="generateCollections">{{ $generationMessage }}</span>
+        </span>
+        @if ($this->missingExamples !== [])
+            <details>
+                <summary>Missing or invalid examples ({{ count($this->missingExamples) }})</summary>
+                <ul>
+                    @foreach ($this->missingExamples as $key => $endpoint)
+                        <li><strong>{{ $key }}</strong> {{ $endpoint['name'] }}<br>
+                            <code>{{ $endpoint['example_problem']['action'] }}</code>
+                            {{ $endpoint['example_problem']['reason'] }}
+                        </li>
+                    @endforeach
+                </ul>
+            </details>
+        @endif
+    </div>
     <div class="tester-environment">
         <label>URL <input type="url" readonly value="{{ $this->baseUrl }}"></label>
         <label>Token <input type="password" wire:model="token" autocomplete="new-password" placeholder="API bearer token"></label>
@@ -14,7 +57,7 @@
         </div>
     @endif
     @if ($this->endpoints === [])
-        <p>Run <code>php artisan api-tester:generate</code> to load API endpoints.</p>
+        <p>Generate collections to load the registered API endpoints.</p>
     @else
         <div class="tester-grid" :class="{ 'tester-with-sidebar': sidebar }">
             <aside class="tester-sidebar" aria-label="API collections" x-show="sidebar">
@@ -23,22 +66,27 @@
                     <span>{{ count($this->collections) }} groups</span>
                 </div>
                 <div class="tester-tree">
-                    @forelse ($this->collections as $group => $endpoints)
+                    @forelse ($this->collections as $group => $subgroups)
                         @php($expanded = trim($search) !== '' || ($expandedGroups[$group] ?? false))
                         <div class="tester-group" wire:key="api-group-{{ $group }}">
                             <button type="button" class="tester-group-title" aria-expanded="{{ $expanded ? 'true' : 'false' }}"
-                                wire:click="toggleGroup(@js($group))">{{ $expanded ? '▾' : '▸' }} {{ str_replace('-', ' ', $group) }} <span>{{ count($endpoints) }}</span></button>
+                                wire:click="toggleGroup(@js($group))">{{ $expanded ? '▾' : '▸' }} {{ str_replace('-', ' ', $group) }} <span>{{ array_sum(array_map('count', $subgroups)) }}</span></button>
                             @if ($expanded)
-                            @foreach ($endpoints as $key => $endpoint)
-                                <button type="button" class="tester-endpoint"
-                                    wire:key="api-endpoint-{{ md5($key) }}"
-                                    wire:click="selectEndpoint(@js($key))"
-                                    @if ($selected === $key) aria-current="true" @endif>
-                                    <span class="tester-method" data-method="{{ $endpoint['method'] }}">{{ $endpoint['method'] }}</span>
-                                    <span title="{{ $endpoint['path'] }}">{{ ltrim($endpoint['path'], '/') }}</span>
-                                    @if ($endpoint['disabled'] ?? false)<small>Locked</small>@endif
-                                </button>
-                            @endforeach
+                                @foreach ($subgroups as $subgroup => $endpoints)
+                                    @if ($subgroup !== '')
+                                        <div class="tester-subgroup">{{ str_replace('-', ' ', $subgroup) }}</div>
+                                    @endif
+                                    @foreach ($endpoints as $key => $endpoint)
+                                        <button type="button" class="tester-endpoint"
+                                            wire:key="api-endpoint-{{ md5($key) }}"
+                                            wire:click="selectEndpoint(@js($key))"
+                                            @if ($selected === $key) aria-current="true" @endif>
+                                            <span class="tester-method" data-method="{{ $endpoint['method'] }}">{{ $endpoint['method'] }}</span>
+                                            <span title="{{ $endpoint['path'] }}">{{ ltrim($endpoint['path'], '/') }}</span>
+                                            @if ($endpoint['disabled'] ?? false)<small>Locked</small>@endif
+                                        </button>
+                                    @endforeach
+                                @endforeach
                             @endif
                         </div>
                     @empty
@@ -64,6 +112,9 @@
                             </select>
                         </label>
                     @endif
+                    @if ($note = $this->selectedEndpoint['examples'][$exampleIndex]['note'] ?? null)
+                        <small>{{ $note }}</small>
+                    @endif
                     <button type="button" @click="split = false" :aria-pressed="!split">Stacked</button>
                     <button type="button" @click="split = true" :aria-pressed="split">Split</button>
                 </div>
@@ -86,10 +137,17 @@
                             <div class="tester-tabs">
                                 <button type="button" @click="requestTab = 'headers'" :aria-pressed="requestTab === 'headers'">Headers</button>
                                 <button type="button" @click="requestTab = 'payload'" :aria-pressed="requestTab === 'payload'">Payload</button>
+                                @unless ($this->selectedEndpoint['disabled'] ?? false)
+                                    <button type="button" aria-label="Copy request" @click="navigator.clipboard.writeText((requestTab === 'headers' ? $refs.requestHeaders : $refs.requestPayload).value)">Copy</button>
+                                @endunless
                             </div>
                         </div>
-                        <textarea x-show="requestTab === 'payload'" aria-label="Request payload" wire:model="payload" spellcheck="false"></textarea>
-                        <textarea x-cloak x-show="requestTab === 'headers'" aria-label="Request headers" wire:model="headers" spellcheck="false"></textarea>
+                        @if ($this->selectedEndpoint['disabled'] ?? false)
+                            <p class="tester-locked">This endpoint is locked in the tester.</p>
+                        @else
+                            <textarea x-ref="requestPayload" x-show="requestTab === 'payload'" aria-label="Request payload" wire:model="payload" spellcheck="false"></textarea>
+                            <textarea x-ref="requestHeaders" x-cloak x-show="requestTab === 'headers'" aria-label="Request headers" wire:model="headers" spellcheck="false"></textarea>
+                        @endif
                     </section>
                     <section class="tester-card" aria-label="Response editor">
                         <div class="tester-card-header">
