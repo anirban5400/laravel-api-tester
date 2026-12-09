@@ -15,13 +15,13 @@ Set a distinct password in the consuming application's environment:
 
 ```dotenv
 API_TESTER_ENABLED=true
-API_TESTER_PATH=tools/api-tester
+API_TESTER_PATH=laravel-api-tester
 API_TESTER_PASSWORD="replace-with-a-long-random-password"
 ```
 
 The tester uses the consuming application's `APP_URL` as its API base URL. Set `API_TESTER_BASE_URL` to use a different trusted API base. Use HTTPS for deployed tester pages and remote API targets. If the app caches configuration or routes, rebuild those caches using its usual deployment steps after changing these settings.
 
-Generate the collection and open `/tools/api-tester` on the consuming application's domain. Enter the configured password in the form. The grant lasts 30 minutes. **Lock tester** ends that grant without signing the user out of the host application. Change the environment password and reload configuration to revoke previous grants.
+Open the configured path, such as `/laravel-api-tester`, on the consuming application's domain. Enter the configured password to open the workbench at that same URL. Generate the collection from the workbench or the command line. The grant lasts 30 minutes. **Lock tester** ends that grant without signing the user out of the host application. Change the environment password and reload configuration to revoke previous grants.
 
 ```sh
 php artisan api-tester:generate

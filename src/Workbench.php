@@ -148,6 +148,16 @@ class Workbench extends Component
         }
     }
 
+    public function selectExample(int $index): void
+    {
+        if (! isset($this->selectedEndpoint['examples'][$index]) || ($this->selectedEndpoint['disabled'] ?? false)) {
+            return;
+        }
+
+        $this->exampleIndex = $index;
+        $this->updatedExampleIndex();
+    }
+
     public function updatedExampleIndex(): void
     {
         $example = $this->selectedEndpoint['examples'][$this->exampleIndex] ?? null;

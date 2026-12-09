@@ -251,8 +251,8 @@ final class ApiTesterTest extends TestCase
 
     private function unlockAndReadSnapshot(): string
     {
-        $this->post(self::ENTRY.'/unlock', ['password' => self::PASSWORD])->assertRedirect(self::ENTRY.'/workbench');
-        $page = $this->get(self::ENTRY.'/workbench')->assertOk()->assertSee('Lock tester')->assertSee('livewire.js')->assertSee('Search collections or endpoints');
+        $this->post(self::ENTRY.'/unlock', ['password' => self::PASSWORD])->assertRedirect(self::ENTRY);
+        $page = $this->get(self::ENTRY)->assertOk()->assertSee('Lock tester')->assertSee('livewire.js')->assertSee('Search collections or endpoints');
         $this->assertSame(1, preg_match('/wire:snapshot="([^"]+)"/', $page->getContent(), $matches));
 
         return html_entity_decode($matches[1], ENT_QUOTES);

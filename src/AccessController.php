@@ -11,12 +11,12 @@ use Illuminate\Support\Facades\RateLimiter;
 
 final class AccessController
 {
-    public function show(Request $request): Response|RedirectResponse
+    public function show(Request $request): Response
     {
         RequireTesterAccess::ensureConfigured();
 
         if (RequireTesterAccess::granted($request)) {
-            return redirect()->route('api-tester.workbench');
+            return $this->workbench();
         }
 
         return response()->view('api-tester::unlock')->header('Cache-Control', 'no-store');
@@ -44,7 +44,7 @@ final class AccessController
             'fingerprint' => RequireTesterAccess::fingerprint(),
         ]);
 
-        return redirect()->route('api-tester.workbench');
+        return redirect()->route('api-tester.entry');
     }
 
     public function lock(Request $request): RedirectResponse
